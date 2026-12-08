@@ -6,6 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Send, Bot, User, Sparkles, MessageCircle, Package, ShoppingCart, BarChart, HelpCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import ReactMarkdown from 'react-markdown';
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { isPremiumRequiredError, usePremium } from "@/lib/premium";
 
 const quickSuggestions = [
   { label: "Como adicionar um produto?", icon: Package, category: "products" },
@@ -16,62 +19,38 @@ const quickSuggestions = [
   { label: "Exportar dados para CSV", icon: BarChart, category: "data" },
 ];
 
+const PREMIUM_ONLY = "O assistente com IA é um recurso **Premium**. Assine em **Planos** para liberar respostas da IA, relatório inteligente e importação de planilhas.";
+
 export default function Help() {
-  const [conversation, setConversation] = useState(null);
+  const premium = usePremium();
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const messagesEndRef = useRef(null);
-  const unsubscribeRef = useRef(null);
-
-  useEffect(() => {
-    initConversation();
-    
-    return () => {
-      if (unsubscribeRef.current) {
-        unsubscribeRef.current();
-      }
-    };
-  }, []);
+  const conversation = premium.loaded;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const initConversation = async () => {
-    try {
-      const conv = await base44.agents.createConversation({
-        agent_name: "inventory_assistant",
-        metadata: {
-          name: "Chat de ajuda",
-          description: "Assistente de IA para gestão de estoque"
-        }
-      });
-      setConversation(conv);
-      
-      // Subscribe to updates
-      unsubscribeRef.current = base44.agents.subscribeToConversation(conv.id, (data) => {
-        setMessages(data.messages || []);
-        setSending(false);
-      });
-    } catch (error) {
-      console.error("Erro ao iniciar conversa:", error);
-      setSending(false);
-    }
-  };
-
+  // IA pelo servidor (função stockwiseAI), só para Premium. O agente antigo chamado direto do site foi removido.
   const sendMessage = async (text) => {
-    if (!text.trim() || !conversation || sending) return;
-    
+    const clean = text.trim();
+    if (!clean || sending) return;
+    setInput('');
+    setMessages((current) => [...current, { role: 'user', content: clean }]);
+    if (!premium.isPremium) {
+      setMessages((current) => [...current, { role: 'assistant', content: PREMIUM_ONLY }]);
+      return;
+    }
     setSending(true);
     try {
-      await base44.agents.addMessage(conversation, {
-        role: "user",
-        content: text
-      });
-      setInput('');
+      const response = await base44.functions.invoke('stockwiseAI', { action: 'help', question: clean, locale: 'pt-BR' });
+      const answer = (response?.data ?? response)?.answer;
+      setMessages((current) => [...current, { role: 'assistant', content: answer || 'Não consegui responder agora. Tente de novo.' }]);
     } catch (error) {
-      console.error("Erro ao enviar mensagem:", error);
+      setMessages((current) => [...current, { role: 'assistant', content: isPremiumRequiredError(error) ? PREMIUM_ONLY : 'Não consegui responder agora. Verifique sua conexão e tente de novo.' }]);
+    } finally {
       setSending(false);
     }
   };
@@ -143,7 +122,7 @@ export default function Help() {
               <Bot className="w-5 h-5 text-blue-600 dark:text-blue-400" />
               Assistente de IA
               <Badge variant="outline" className="ml-auto bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400">
-                {conversation ? 'Online' : 'Conectando...'}
+                {premium.isPremium ? 'Premium' : <Link to={createPageUrl("Pricing")}>Liberar com Premium</Link>}
               </Badge>
             </CardTitle>
           </CardHeader>

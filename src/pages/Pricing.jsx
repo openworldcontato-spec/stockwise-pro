@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { Check, Zap, Crown } from "lucide-react";
+import { Check, Zap, Crown, ShieldCheck } from "lucide-react";
+import { refreshPremiumStatus, usePremium } from "@/lib/premium";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -9,17 +10,23 @@ const PRICE_ANNUAL = "price_1TZgnKHKgQbXEpue5LUyazJg";
 
 const features = [
   "PDV completo com leitor de código de barras",
-  "Gestão de estoque ilimitada",
+  "Produtos e vendas sem limite",
   "Relatórios e analytics avançados",
   "Gestão de clientes",
   "Alertas de estoque baixo",
-  "Insights com Inteligência Artificial",
+  "Relatório e assistente com IA",
+  "Importação de planilhas com IA",
   "Exportação de dados (CSV/PDF)",
   "Suporte prioritário",
 ];
 
 export default function Pricing() {
   const [loading, setLoading] = useState(null);
+  const premium = usePremium();
+
+  useEffect(() => {
+    refreshPremiumStatus();
+  }, []);
 
   const handleCheckout = async (priceId, planName) => {
     // Block inside iframe (preview)
@@ -28,6 +35,7 @@ export default function Pricing() {
       return;
     }
 
+    if (premium.isPremium) return;
     setLoading(planName);
     try {
       const response = await base44.functions.invoke("createCheckoutSession", { priceId });
@@ -53,6 +61,16 @@ export default function Pricing() {
           <p className="text-lg text-gray-500 dark:text-gray-400">
             Acesso completo ao StockWise PRO. Cancele quando quiser.
           </p>
+          <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
+            Grátis: até 50 produtos e 30 vendas por mês. Premium: produtos e vendas sem limite, relatório com IA,
+            assistente de IA e importação de planilhas. Vale no site e no app Android com a mesma conta.
+          </p>
+          {premium.isPremium ? (
+            <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-amber-100 px-4 py-2 text-sm font-bold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+              <ShieldCheck className="w-4 h-4" />
+              Premium ativo{premium.expiresAt ? ` até ${new Date(premium.expiresAt).toLocaleDateString("pt-BR")}` : ""}
+            </div>
+          ) : null}
         </div>
 
         {/* Plans */}
@@ -77,7 +95,7 @@ export default function Pricing() {
             <Button
               className="w-full mb-8 bg-blue-600 hover:bg-blue-700 text-white"
               onClick={() => handleCheckout(PRICE_MONTHLY, "mensal")}
-              disabled={loading !== null}
+              disabled={loading !== null || premium.isPremium}
             >
               {loading === "mensal" ? "Redirecionando..." : "Assinar Plano Mensal"}
             </Button>
@@ -121,7 +139,7 @@ export default function Pricing() {
             <Button
               className="w-full mb-8 bg-purple-600 hover:bg-purple-700 text-white"
               onClick={() => handleCheckout(PRICE_ANNUAL, "anual")}
-              disabled={loading !== null}
+              disabled={loading !== null || premium.isPremium}
             >
               {loading === "anual" ? "Redirecionando..." : "Assinar Plano Anual"}
             </Button>

@@ -23,6 +23,7 @@ import StatsCard from "../components/dashboard/StatsCard";
 import RecentSalesTable from "../components/dashboard/RecentSalesTable";
 import LowStockAlerts from "../components/dashboard/LowStockAlerts";
 import AIInsightsPanel from "../components/dashboard/AIInsightsPanel";
+import AIReportCard from "../components/dashboard/AIReportCard";
 import TopProductsChart from "../components/dashboard/TopProductsChart";
 
 export default function Dashboard() {
@@ -132,6 +133,7 @@ export default function Dashboard() {
         </div>
 
         <div className="space-y-6">
+          <AIReportCard />
           <AIInsightsPanel insights={insights} />
           <LowStockAlerts products={products.filter(p => p.stock_quantity <= (p.reorder_level || 5)).slice(0, 5)} />
         </div>

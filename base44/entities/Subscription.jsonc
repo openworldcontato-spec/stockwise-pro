@@ -1,0 +1,75 @@
+{
+  "name": "Subscription",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "description": "ID da conta Base44 dona da assinatura"
+    },
+    "user_email": {
+      "type": "string"
+    },
+    "provider": {
+      "type": "string",
+      "enum": [
+        "google_play",
+        "stripe",
+        "admin"
+      ]
+    },
+    "plan": {
+      "type": "string",
+      "enum": [
+        "monthly",
+        "yearly",
+        "lifetime"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "pending",
+        "canceled",
+        "expired"
+      ]
+    },
+    "current_period_end": {
+      "type": "string",
+      "description": "ISO; vazio = vitalicio"
+    },
+    "provider_purchase_id": {
+      "type": "string",
+      "description": "sha256 do token Play ou id da assinatura Stripe",
+      "rls": {
+        "read": false
+      }
+    },
+    "last_verified_at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "provider",
+    "plan",
+    "status"
+  ],
+  "rls": {
+    "create": false,
+    "update": false,
+    "delete": false,
+    "read": {
+      "$or": [
+        {
+          "data.user_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

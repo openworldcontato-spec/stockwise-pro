@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Settings as SettingsIcon, Store, Receipt, LogOut, Save, Upload, Trash2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
+import { refreshPremiumStatus } from "@/lib/premium";
 import {
   Select,
   SelectContent,
@@ -50,6 +51,25 @@ const currencies = [
 ];
 
 export default function Settings() {
+  // Volta do checkout do Stripe (?success=true): o webhook grava a assinatura em alguns segundos.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("success")) return;
+    let cancelled = false;
+    toast.info("Pagamento recebido. Liberando seu Premium...");
+    (async () => {
+      for (let attempt = 0; attempt < 6 && !cancelled; attempt += 1) {
+        const status = await refreshPremiumStatus();
+        if (status.isPremium) {
+          toast.success("Premium ativado! Vale aqui no site e no app Android com a mesma conta.");
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+      if (!cancelled) toast.info("O pagamento ainda está sendo confirmado. Atualize a página em alguns minutos.");
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   const [storeSettings, setStoreSettings] = useState(defaultStoreSettings);
   const [receiptSettings, setReceiptSettings] = useState(defaultReceiptSettings);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);

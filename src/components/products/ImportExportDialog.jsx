@@ -8,9 +8,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Download, Upload, FileText } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { isPremiumRequiredError, usePremium } from "@/lib/premium";
 
 export default function ImportExportDialog({ open, onClose, products }) {
   const [importing, setImporting] = useState(false);
+  const premium = usePremium();
 
   const handleExport = () => {
     const csvContent = [
@@ -39,27 +41,30 @@ export default function ImportExportDialog({ open, onClose, products }) {
   const handleImport = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    if (!premium.isPremium) {
+      alert('Importar planilha com IA é um recurso Premium. Veja os planos em Planos.');
+      e.target.value = '';
+      return;
+    }
 
     setImporting(true);
     try {
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
       
-      const result = await base44.integrations.Core.ExtractDataFromUploadedFile({
-        file_url,
-        json_schema: await base44.entities.Product.schema()
-      });
-
-      if (result.status === 'success' && result.output) {
-        const products = Array.isArray(result.output) ? result.output : [result.output];
-        await base44.entities.Product.bulkCreate(products);
-        alert(`${products.length} produto(s) importado(s) com sucesso`);
+      // Extração com IA e gravação no servidor (função importProducts, só Premium).
+      const response = await base44.functions.invoke('importProducts', { file_url });
+      const result = response?.data ?? response;
+      if (result?.imported > 0) {
+        alert(`${result.imported} produto(s) importado(s) com sucesso`);
         onClose();
         window.location.reload();
       } else {
-        alert('Erro ao importar produtos:  ' + result.details);
+        alert('Nenhum produto encontrado no arquivo. Confira o formato.');
       }
     } catch (error) {
-      alert('Erro ao importar produtos. Confira o formato do arquivo.');
+      alert(isPremiumRequiredError(error)
+        ? 'Importar planilha com IA é um recurso Premium.'
+        : 'Erro ao importar produtos. Confira o formato do arquivo.');
     }
     setImporting(false);
   };

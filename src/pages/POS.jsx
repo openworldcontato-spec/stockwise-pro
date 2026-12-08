@@ -22,10 +22,13 @@ import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { formatCurrency } from "@/lib/formatters";
 import { APP_SETTINGS_UPDATED_EVENT, loadStoreSettings } from "@/lib/appSettings";
+import { startOfCurrentMonth, usePremium } from "@/lib/premium";
+import { toast } from "sonner";
 
 export default function POS() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const premium = usePremium();
   const [searchTerm, setSearchTerm] = useState('');
   const [cart, setCart] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -52,6 +55,16 @@ export default function POS() {
     queryKey: ['products'],
     queryFn: () => base44.entities.Product.list(),
   });
+
+  // Vendas do mês, para o limite do plano grátis.
+  const { data: sales = [] } = useQuery({
+    queryKey: ['sales'],
+    queryFn: () => base44.entities.Sale.list('-created_date'),
+  });
+  const monthStart = startOfCurrentMonth().getTime();
+  const salesThisMonth = sales.filter((sale) => Date.parse(sale.created_date) >= monthStart).length;
+  const salesLimit = premium.isPremium ? null : premium.limits?.monthlySales;
+  const reachedSalesLimit = salesLimit != null && salesThisMonth >= salesLimit;
 
   const { data: customers = [] } = useQuery({
     queryKey: ['customers'],
@@ -148,6 +161,13 @@ export default function POS() {
   const total = subtotal - discountAmount + taxAmount;
 
   const handleCheckout = () => {
+    if (reachedSalesLimit) {
+      toast.info(`O plano grátis permite ${salesLimit} vendas por mês. Assine o Premium para vender sem limite.`);
+      setShowCheckout(false);
+      navigate(createPageUrl("Pricing"));
+      return;
+    }
+
     const saleNumber = `VENDA-${Date.now()}`;
     
     const saleData = {

@@ -15,9 +15,15 @@ import ProductCard from "../components/products/ProductCard";
 import ProductForm from "../components/products/ProductForm";
 import ImportExportDialog from "../components/products/ImportExportDialog";
 import ProductFilters from "../components/products/ProductFilters";
+import { toast } from "sonner";
+import { useNavigate } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { usePremium } from "@/lib/premium";
 
 export default function Products() {
   const queryClient = useQueryClient();
+  const premium = usePremium();
+  const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -59,10 +65,25 @@ export default function Products() {
     },
   });
 
+  // Plano grátis: até N produtos (linhas internas de configuração não contam). Premium: sem limite.
+  const productLimit = premium.isPremium ? null : premium.limits?.products;
+  const ownProducts = products.filter((p) => !String(p.sku || '').startsWith('__STOCKWISE_'));
+  const reachedProductLimit = productLimit != null && ownProducts.length >= productLimit;
+  const openNewProduct = () => {
+    if (reachedProductLimit) {
+      toast.info(`O plano grátis permite até ${productLimit} produtos. Assine o Premium para cadastrar sem limite.`);
+      navigate(createPageUrl("Pricing"));
+      return;
+    }
+    setEditingProduct(null);
+    setShowForm(true);
+  };
+
   const handleSubmit = (data) => {
     if (editingProduct) {
       updateMutation.mutate({ id: editingProduct.id, data });
     } else {
+      if (reachedProductLimit) return openNewProduct();
       createMutation.mutate(data);
     }
   };
@@ -108,10 +129,7 @@ export default function Products() {
             Importar/Exportar
           </Button>
           <Button
-            onClick={() => {
-              setEditingProduct(null);
-              setShowForm(true);
-            }}
+            onClick={openNewProduct}
             className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 gap-2"
           >
             <Plus className="w-4 h-4" />
@@ -159,7 +177,7 @@ export default function Products() {
               : 'Comece adicionando seu primeiro produto'}
           </p>
           <Button
-            onClick={() => setShowForm(true)}
+            onClick={openNewProduct}
             className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
           >
             <Plus className="w-4 h-4 mr-2" />
